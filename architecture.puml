@@ -1,0 +1,129 @@
+@startuml arquitectura-x-rag-c4
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+' ── Estilos ──────────────────────────────────────────────────────────────────
+skinparam backgroundColor #0D1117
+skinparam defaultFontColor #C9D1D9
+skinparam defaultFontName  Helvetica
+
+UpdateElementStyle("person",          $bgColor="#1C2128", $borderColor="#58A6FF", $fontColor="#C9D1D9")
+UpdateElementStyle("system",          $bgColor="#161B22", $borderColor="#3FB950", $fontColor="#C9D1D9")
+UpdateElementStyle("container",       $bgColor="#21262D", $borderColor="#30363D", $fontColor="#C9D1D9")
+UpdateElementStyle("external_system", $bgColor="#1C2128", $borderColor="#F78166", $fontColor="#C9D1D9")
+UpdateRelStyle($lineColor="#58A6FF",  $textColor="#8B949E")
+UpdateBoundaryStyle($bgColor="#0D1117", $borderColor="#30363D", $fontColor="#58A6FF")
+
+' ════════════════════════════════════════════════════════════════════
+' NIVEL 1 — CONTEXTO (C4 Context)
+' ════════════════════════════════════════════════════════════════════
+
+title X-RAG Knowledge Graph App — Diagrama C4 (Contexto + Contenedores)
+
+' Actores externos
+Person(user,         "Usuario",          "Consulta el RAG, visualiza\ngrafos de conocimiento")
+Person(admin,        "Administrador",    "Gestiona cuentas X\na monitorizar")
+
+' Sistemas externos
+System_Ext(x_platform, "X (Twitter)",   "Fuente de datos:\nposts, menciones, replies")
+System_Ext(claude_api,  "Claude API\n(Anthropic)", "LLM para resúmenes\ny extracción de entidades")
+System_Ext(cloudflare,  "Cloudflare",   "DNS · CDN · DDoS\nprotection · TLS")
+System_Ext(github,      "GitHub\n+ Actions",  "Código fuente + CI/CD\npipeline (lint/test/deploy)")
+
+' Sistema principal
+System_Boundary(xrag, "X-RAG App  ·  Hetzner CX31 + K3s") {
+
+    ' ── Entrada de tráfico ────────────────────────────────────────
+    Container(traefik, "Traefik v3", "Ingress Controller\n(K3s built-in)",
+        "Reverse proxy · TLS · Rate limiting por IP · Routing")
+
+    ' ── Frontend ──────────────────────────────────────────────────
+    Container(frontend, "Frontend", "React 18 + Vite\n+ Tailwind + Cytoscape.js",
+        "SPA: chat RAG, grafo\ninteractivo, resúmenes diarios")
+
+    ' ── APIs ──────────────────────────────────────────────────────
+    Container(rag_api, "RAG API", "FastAPI · LangChain\n:8001",
+        "Query semántica · pipeline RAG\nintegración Claude API")
+
+    Container(graph_api, "Graph API", "FastAPI · neo4j-driver\n:8002",
+        "Consultas Neo4j · exportación\nde grafos para visualización")
+
+    Container(admin_api, "Admin API", "FastAPI · SQLAlchemy\nAlembic · :8003",
+        "CRUD cuentas X · configuración\nscraper · gestión usuarios")
+
+    ' ── Workers ───────────────────────────────────────────────────
+    Container_Boundary(workers, "Celery Workers (asíncronos)") {
+        Container(scraper_w,   "scraper_worker",       "Python · ntscraper",
+            "Extrae posts e interacciones\nde las cuentas monitorizadas")
+        Container(embedder_w,  "embedder_worker",      "Python · sentence-transformers",
+            "Genera embeddings locales\ny hace upsert en Qdrant")
+        Container(graph_w,     "graph_builder_worker", "Python · Claude API",
+            "Extrae entidades/relaciones\ny actualiza Neo4j")
+        Container(summary_w,   "daily_summary_worker", "Python · Claude API",
+            "Genera resumen diario · imagen\ndel grafo · publica en X")
+        Container(beat,        "Celery Beat",          "Python (scheduler)",
+            "Cron: scraping 02:00h\nresumen 20:00h")
+    }
+
+    ' ── Bases de datos ────────────────────────────────────────────
+    ContainerDb(postgres,  "PostgreSQL 16",  "StatefulSet · PVC",
+        "Posts raw · cuentas · config\nlogs de scraping · resúmenes")
+    ContainerDb(qdrant,    "Qdrant",         "StatefulSet · PVC",
+        "Embeddings de posts\nbúsqueda semántica RAG")
+    ContainerDb(neo4j,     "Neo4j",          "StatefulSet · PVC",
+        "Grafo: usuarios · temas\nhashtags · relaciones")
+    ContainerDb(redis,     "Redis",          "StatefulSet · PVC",
+        "Message broker Celery\ncaché de rate limiting")
+}
+
+' ════════════════════════════════════════════════════════════════════
+' RELACIONES
+' ════════════════════════════════════════════════════════════════════
+
+' Usuarios → sistema
+Rel(user,  cloudflare,  "HTTPS")
+Rel(admin, cloudflare,  "HTTPS")
+Rel(cloudflare, traefik, "proxy")
+
+' Traefik → servicios
+Rel(traefik, frontend,  "/ (SPA)")
+Rel(traefik, rag_api,   "/api/rag")
+Rel(traefik, graph_api, "/api/graph")
+Rel(traefik, admin_api, "/api/admin")
+
+' Frontend ↔ APIs
+Rel(frontend, rag_api,   "REST / JSON")
+Rel(frontend, graph_api, "REST / JSON")
+Rel(frontend, admin_api, "REST / JSON")
+
+' APIs ↔ BBDDs
+Rel(rag_api,   qdrant,   "búsqueda vectorial")
+Rel(rag_api,   claude_api,"genera respuesta LLM")
+Rel(graph_api, neo4j,    "Cypher queries")
+Rel(admin_api, postgres, "SQL · SQLAlchemy")
+
+' Workers ↔ broker
+Rel(beat,       redis,        "publica tareas")
+Rel(scraper_w,  redis,        "consume / publica")
+Rel(embedder_w, redis,        "consume / publica")
+Rel(graph_w,    redis,        "consume / publica")
+Rel(summary_w,  redis,        "consume")
+
+' Workers ↔ BBDDs / externo
+Rel(scraper_w,  x_platform,   "scraping (ntscraper)")
+Rel(scraper_w,  postgres,     "guarda posts raw")
+Rel(embedder_w, postgres,     "lee posts raw")
+Rel(embedder_w, qdrant,       "upsert embeddings")
+Rel(graph_w,    postgres,     "lee posts")
+Rel(graph_w,    claude_api,   "extrae entidades")
+Rel(graph_w,    neo4j,        "actualiza grafo")
+Rel(summary_w,  qdrant,       "posts del día")
+Rel(summary_w,  neo4j,        "subgrafo del día")
+Rel(summary_w,  claude_api,   "genera resumen")
+Rel(summary_w,  postgres,     "guarda resumen")
+Rel(summary_w,  x_platform,   "publica hilo (opcional)")
+
+' CI/CD
+Rel(github, xrag, "helm deploy\n(GitHub Actions)")
+
+SHOW_LEGEND()
+@enduml
