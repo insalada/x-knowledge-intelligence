@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #24273a;
+    color: #cad3f5;
+    font-family: 'DM Sans', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #1e2030;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #494d64;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #5b6078;
+  }
+}
+
+@layer utilities {
+  .grid-bg {
+    background-image:
+      linear-gradient(rgba(99, 102, 241, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99, 102, 241, 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .glow-mauve {
+    box-shadow: 0 0 20px rgba(198, 160, 246, 0.12), 0 0 40px rgba(198, 160, 246, 0.06);
+  }
+
+  .glow-blue {
+    box-shadow: 0 0 20px rgba(138, 173, 244, 0.12), 0 0 40px rgba(138, 173, 244, 0.06);
+  }
+
+  .text-gradient-mauve {
+    background: linear-gradient(135deg, #c6a0f6 0%, #8aadf4 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .card-glass {
+    background: rgba(54, 58, 79, 0.6);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(73, 77, 100, 0.5);
+  }
+}
