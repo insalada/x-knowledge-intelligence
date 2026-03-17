@@ -1,1 +1,10 @@
 .DS_Store
+venv/
+.venv/
+.env
+__pycache__/
+*.pyc
+scheduler/x_session.json
+CLAUDE.md
+.claude/
+.vscode/
